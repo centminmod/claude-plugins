@@ -1,0 +1,16 @@
+{
+  "name": "worktree-pane",
+  "version": "0.2.1",
+  "description": "A pane listing every git worktree of the session's repository with its full name, branch, uncommitted count and age (last used, last commit), sortable by either; plus the session's own worktree against the main worktree's branch: ahead/behind, commits since, uncommitted files. /worktrees opens it. Read-only git, zero network.",
+  "author": { "name": "George Liu" },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "openOnStart": {
+      "type": "boolean",
+      "title": "Open in linked worktrees",
+      "description": "Open the pane once per session, after it starts, when the session is inside a linked worktree (not the main checkout) and a surface can draw it.",
+      "default": false
+    }
+  }
+}
