@@ -99,14 +99,16 @@ the desktop app's Code tab.
     worktree or repository, when its checkout is gone, when the read of the
     worktree fails (a working-tree file also when its status read fails), on
     `/worktrees`, on Close, when the pane is closed any other way the engine
-    reports, and when a session starts. A file staged or unstaged while open
+    reports, when another repository takes the worktree's folder (its git dir
+    differs), and when a session starts. A file staged or unstaged while open
     keeps its place, with its new status.
   - While a file is open, the text shown is held in the session's plugin
     state, which other mods can read; **Back**, Close and `/worktrees` clear
     it, as does the next minute's tick once the pane is gone. The desktop
     app's own close mark can leave the pane listed: the text then stays until
     one of those. An unload of the mod runs none of its hooks, so the text
-    stays until a session starts again.
+    stays until a session starts again; a view an earlier load of the mod left
+    (after a reload) is not drawn, and goes at the next read.
 - Click a worktree for its full path, HEAD subject and exact times, with
   **Copy name** (copies it, to paste into GitHub Desktop's worktree filter)
   and **Copy path**.
@@ -246,6 +248,9 @@ surface can draw a pane. Set it in `/config`, or under `pluginConfigs` in
   or another one. A name that holds `�` itself is not opened either.
 - A git call ended by a signal reads as exit 1. A HEAD or parent check killed
   that way without a word would read as "no commit yet" or "a first commit".
+  An untracked file's diff cut off that way says git stopped early.
+- A repository re-created at the same path with the same git dir path (a
+  fresh clone where the old one was) is taken as the same repository.
 - Not built for Windows paths.
 
 ## Troubleshooting

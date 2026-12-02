@@ -54,6 +54,8 @@ export type Snapshot = {
   readAtMs: number
   /** when the last read of every worktree started (a light read keeps the others' rows) */
   fullAtMs: number
+  /** the repository's common git dir, which tells one repository from another at the same path; '' when not read */
+  repo: string
   error: string | null
   /** reads that failed without failing the snapshot */
   notes: string[]
@@ -92,6 +94,10 @@ export type FileView = {
   note: string | null
   /** what a diff was taken against, as the header says it ("against HEAD", "all new", …); null for text */
   against: string | null
+  /** the snapshot's `repo` when the view was opened: another repository at the same path closes it */
+  repo: string
+  /** which load of the mod opened the view: one an earlier load left behind is not followed */
+  owner: string
   isReading: boolean
 }
 

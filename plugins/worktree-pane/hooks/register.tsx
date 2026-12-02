@@ -114,13 +114,13 @@ const MAX_LISTS_COST = 45_000
 /** what the whole drawing may take, a margin under the engine's 100,000 */
 const MAX_DRAW_COST = 90_000
 
-const snapshotAtom = atom({ plugin: 'worktree-pane', key: 'snapshot' } as const, null, { shape: 'snapshot-4' })
+const snapshotAtom = atom({ plugin: 'worktree-pane', key: 'snapshot' } as const, null, { shape: 'snapshot-5' })
 const sortAtom = atom({ plugin: 'worktree-pane', key: 'sort' } as const, 'used')
 const selectedAtom = atom({ plugin: 'worktree-pane', key: 'selected' } as const, null)
 const detailAtom = atom({ plugin: 'worktree-pane', key: 'commitDetail' } as const, null, { shape: 'detail-4' })
 const readingAtom = atom({ plugin: 'worktree-pane', key: 'isReading' } as const, false)
 const startAtom = atom({ plugin: 'worktree-pane', key: 'isStartHandled' } as const, false)
-const fileAtom = atom({ plugin: 'worktree-pane', key: 'fileView' } as const, null, { shape: 'file-2' })
+const fileAtom = atom({ plugin: 'worktree-pane', key: 'fileView' } as const, null, { shape: 'file-3' })
 const allChangesAtom = atom({ plugin: 'worktree-pane', key: 'allChangesFor' } as const, null)
 
 // Module state, reset by a reload: the reads' gate and the latest snapshot this module made
@@ -135,6 +135,11 @@ let commitAsk = 0
 /** the commit the latest commit-list request is for */
 let commitAskSha: string | null = null
 let fileAsk = 0
+/**
+ * This load of the mod. A reload keeps the plugin state but not these counters: a file view an
+ * earlier load opened (or wrote after this one closed it) is not drawn and goes at the next read.
+ */
+const MODULE_ID = `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`
 /** which snapshot's refresh is the latest: an older one never writes over a newer one */
 let refreshSeq = 0
 /** how soon a refresh looks again at a file whose first read is still under way, and how often at most: a preview runs up to three git calls of GIT_TIMEOUT_MS each, and a read */
@@ -242,6 +247,7 @@ const errorSnapshot = (readAtMs: number, error: string): Snapshot => ({
   here: null,
   readAtMs,
   fullAtMs: readAtMs,
+  repo: '',
   error,
   notes: [],
 })
@@ -428,6 +434,7 @@ async function readSnapshot($: EngineInterface, mode: Mode, prev: Snapshot | nul
     here,
     readAtMs: now,
     fullAtMs: isFull || !prev ? now : prev.fullAtMs,
+    repo: info.commonDir,
     error: null,
     notes,
   }
@@ -504,7 +511,9 @@ async function refreshFile($: EngineInterface, snap: Snapshot, askAtPublish: num
   const here = snap.here
   const row = snap.worktrees.find(w => samePath(w.path, view.root))
   // gone, moved away, unreadable: the list again (a read under way, or one a press started, included)
-  if (snap.error || !here || !samePath(here.path, view.root) || !row || row.isMissing || (!view.sha && here.changes === null)) {
+  // another repository at the worktree's path, or a view an earlier load of the mod left: the list too
+  const isForeign = view.repo !== snap.repo || view.owner !== MODULE_ID
+  if (snap.error || isForeign || !here || !samePath(here.path, view.root) || !row || row.isMissing || (!view.sha && here.changes === null)) {
     await closeFile($)
     return
   }
@@ -650,6 +659,8 @@ async function readPreview($: EngineInterface, view: FileView, owns: () => boole
   if (view.mode === 'diff') {
     let args: string[]
     let against: string
+    // an untracked file's size: one that is not empty always has a hunk once git is done
+    let untrackedSize = 0
     if (view.sha) {
       // a first commit has no parent: its files are all new. Only git's own silent exit 1 says
       // so; a timeout or a failed start is a note.
@@ -664,6 +675,7 @@ async function readPreview($: EngineInterface, view: FileView, owns: () => boole
       if (typeof local === 'string') return noteOnly(local)
       if (!owns()) return dropped
       against = 'all new'
+      untrackedSize = local.size
       // the path the check landed on, not the name again
       args = untrackedDiffArgs(local.full)
     } else {
@@ -712,7 +724,9 @@ async function readPreview($: EngineInterface, view: FileView, owns: () => boole
       }
     }
     const isOwnCut = partial !== null && isInOwnHunk && !partial.startsWith('diff') && !partial.startsWith('@@')
-    const cut = diffHunks(drawable(own), MAX_PREVIEW_CHARS, MAX_PREVIEW_LINES, null, isOwnCut)
+    const cut = diffHunks(drawable(own), MAX_PREVIEW_CHARS, MAX_PREVIEW_LINES, isOwnCut)
+    // git ended without the change it owed (a kill reads as exit 1, which --no-index also uses for a difference)
+    if (!cut && isUntracked && untrackedSize > 0 && !run.isStdoutTruncated) return noteOnly('no diff: git stopped before printing the change', against)
     if (!cut) return noteOnly(noHunkNote({ ...run, stdout: own }), against)
     if (cut.shown === 0) return noteOnly('the first change is too large to draw here: use File', against)
     const isCut = isOwnCut || cut.shown < cut.hunks
@@ -1022,6 +1036,8 @@ export const register: Register = (on, options) => {
         format: 'source',
         note: null,
         against: null,
+        repo: snap?.repo ?? '',
+        owner: MODULE_ID,
         isReading: true,
       })
     const back = () => closeFile($).catch(() => undefined)
@@ -1061,7 +1077,10 @@ export const register: Register = (on, options) => {
     const closeButton = <Button key="close" label="Close" role="dismiss" onPress={closePane} />
     // a view the snapshot no longer backs (a failed read, another worktree) is not drawn: its
     // queued refresh closes it
-    const isStale = !!fileView && !!snap && (!!snap.error || !snap.here || !samePath(snap.here.path, fileView.root))
+    const isStale =
+      !!fileView &&
+      (fileView.owner !== MODULE_ID ||
+        (!!snap && (!!snap.error || fileView.repo !== snap.repo || !snap.here || !samePath(snap.here.path, fileView.root))))
     if (fileView && !isStale) {
       const v = fileView
       // a working-tree file reopens with the status the pane lists now (its refresh may not have run)
