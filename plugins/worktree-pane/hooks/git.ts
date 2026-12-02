@@ -290,9 +290,8 @@ function isWholeHunk(lines: readonly string[]): boolean {
 
 /**
  * A diff's hunks alone: every file header (`diff --git` up to the next `@@`) is left out, so a
- * type change or an unpaired rename, which git prints as two sections, still reads as hunks.
- * With `headers`, only the sections under one of those `diff --git` lines count: a pathspec
- * also matches what lies under a folder of that name. Whole hunks only, within `maxCost`
+ * type change or an unpaired rename, which git prints as two sections, still reads as hunks
+ * (the caller keeps only the file's own sections first, with diffSections). Whole hunks only, within `maxCost`
  * (drawCost) and `maxLines`, and only hunks whose lines match their header: a hunk cut in two
  * would not parse. `shown` 0 means even the first is too large. Null with no hunk.
  */
@@ -300,19 +299,16 @@ export function diffHunks(
   diff: string,
   maxCost: number,
   maxLines: number,
-  headers: readonly string[] | null = null,
   isCutShort = false,
 ): { source: string; hunks: number; shown: number } | null {
   const hunks: string[][] = []
   let hunk: string[] | null = null
-  let isWanted = headers === null
   for (const line of diff.replace(/\n$/, '').split('\n')) {
     if (line.startsWith('diff ')) {
       hunk = null
-      isWanted = headers === null || headers.includes(line)
     } else if (line.startsWith('@@ ')) {
-      hunk = isWanted ? [line] : null
-      if (hunk) hunks.push(hunk)
+      hunk = [line]
+      hunks.push(hunk)
     } else if (hunk) {
       hunk.push(line)
     }

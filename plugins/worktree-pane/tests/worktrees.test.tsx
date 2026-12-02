@@ -19,6 +19,7 @@ import {
   worktreeDiffArgs,
   cutLines,
   diffHunks,
+  diffSections,
   drawable,
   blobArgs,
   diffHeaders,
@@ -205,6 +206,10 @@ type World = {
   stats: number
   /** a close leaves the pane listed */
   keepOpen: boolean
+  /** git diff --no-index stops after the header, as when killed: exit 1, no hunk */
+  diffStops: boolean
+  /** the repository's common git dir is another one, all else as it was */
+  otherCommon: boolean
   failStatus: Set<string>
   /** `git status` output by cwd */
   statusOut: Record<string, string>
@@ -237,6 +242,8 @@ const newWorld = (cwd = FEAT): World => ({
   panesFail: false,
   stats: 0,
   keepOpen: false,
+  diffStops: false,
+  otherCommon: false,
   failStatus: new Set(),
   statusOut: { ...STATUS_OUT },
   commitFiles: ['M\ta.ts', 'A\tb.ts', 'D\tgone.ts'],
@@ -280,7 +287,7 @@ function world(on: On, w: World): MockClock {
     const junk = w.hasSignatures ? SIGNATURE : []
     if (args.startsWith('rev-parse --is-bare-repository')) {
       if (!w.isRepo) return no('fatal: not a git repository (or any of the parent directories): .git\n')
-      return ok(w.isBare ? `true\n${BARE}\n` : w.isSeparate ? `false\n${STORE}\n` : `false\n${MAIN}/.git\n`)
+      return ok(w.isBare ? `true\n${BARE}\n` : w.isSeparate ? `false\n${STORE}\n` : w.otherCommon ? 'false\n/elsewhere/app/.git\n' : `false\n${MAIN}/.git\n`)
     }
     if (args === 'rev-parse --path-format=absolute --git-dir') {
       return ok(w.isSeparate && w.cwd === MAIN ? `${STORE}\n` : `${STORE}/worktrees/feat-x\n`)
@@ -322,6 +329,9 @@ function world(on: On, w: World): MockClock {
     if (args.startsWith(`diff ${EMPTY_TREE_ID}`) && args.endsWith('-- a.ts')) return ok(A_DIFF)
     if (args.startsWith('diff HEAD') && args.endsWith('-- nel.ts')) return ok(['diff --git a/nel.ts b/nel.ts', '--- a/nel.ts', '+++ b/nel.ts', '@@ -1 +1 @@', '-a', '+a\u0085b', ''].join('\n'))
     // --no-index exits 1 when the files differ, and 1 for an error too (with no patch)
+    if (args.startsWith('diff --no-index') && w.diffStops) {
+      return { value: { exitCode: 1, stdout: 'diff --git a/new.ts b/new.ts\nnew file mode 100644\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (args.startsWith('diff --no-index') && args.endsWith(`-- /dev/null ${real(FEAT_LISTED)}/new.ts`)) return { value: { exitCode: 1, stdout: NEW_DIFF, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (args.startsWith('diff --no-index')) return { value: { exitCode: 1, stdout: '', stderr: "error: Could not access 'x'\n", isStdoutTruncated: false, isStderrTruncated: false } }
     if (args.startsWith('show') && args.includes('--name-status')) {
@@ -534,7 +544,7 @@ describe('git.ts', () => {
     expect(diffHeaders('copy', 'src', 'C ')).toEqual(['diff --git a/src b/copy', 'diff --git a/copy b/copy'])
     expect(diffHeaders('new', 'old', 'R ')).toContain('diff --git a/old b/old')
     // output cut inside a hunk that no longer adds up: that hunk goes, the whole one before it stays
-    expect(diffHunks(`${A_DIFF}@@ -9,2 +9,2 @@\n-x\n`, 1000, 100, null, true)?.hunks).toBe(1)
+    expect(diffHunks(`${A_DIFF}@@ -9,2 +9,2 @@\n-x\n`, 1000, 100, true)?.hunks).toBe(1)
   })
 
   test('printable and drawable: every listed invisible character replaced, the joiners kept', () => {
@@ -664,11 +674,11 @@ describe('file preview helpers', () => {
     expect(diffHunks('@@ -1,2 +1,2 @@\n-a\n+b\n', 1000, 100)).toBeNull()
     expect(diffHunks(`${A_DIFF}@@ -9,2 +9,2 @@\n-x\n`, 1000, 100)?.hunks).toBe(1)
     // output git cut short: its last hunk can end inside a line that still adds up, so it goes too
-    expect(diffHunks(A_DIFF, 1000, 100, null, true)).toBeNull()
-    expect(diffHunks(two, 1000, 100, null, true)?.hunks).toBe(1)
+    expect(diffHunks(A_DIFF, 1000, 100, true)).toBeNull()
+    expect(diffHunks(two, 1000, 100, true)?.hunks).toBe(1)
     // only the sections under the clicked file's own header count
     const folder = ['diff --git a/docs b/docs', '@@ -1 +0,0 @@', '-v1', 'diff --git a/docs/api.md b/docs/api.md', '@@ -0,0 +1 @@', '+api', ''].join('\n')
-    expect(diffHunks(folder, 1000, 100, diffHeaders('docs', null))?.source).toBe('@@ -1 +0,0 @@\n-v1')
+    expect(diffHunks(diffSections(folder, diffHeaders('docs', null)), 1000, 100)?.source).toBe('@@ -1 +0,0 @@\n-v1')
     expect(diffHeaders('n', 'o')).toEqual(['diff --git a/o b/n', 'diff --git a/n b/n', 'diff --git a/o b/o'])
     expect(quotedPath('a b.ts')).toBe('a b.ts')
     expect(quotedPath('a/é"\t.ts')).toBe('"a/\\303\\251\\"\\t.ts"')
@@ -1396,6 +1406,41 @@ describe('the pane', () => {
     const keys = (await ui.findAll({ type: 'Button' })).map(b => b.key ?? '').filter(k => k.startsWith('cf:'))
     expect(keys).toEqual(Array.from({ length: 5 }, (_, i) => `cf:1234567:src/s${i}.ts`))
     expect(await ui.find({ type: 'Text', text: /^ *… 1 more not drawn/ })).toBeDefined()
+    await ui.unmount()
+  })
+
+  test("an untracked file's diff that git ended before its change is a note, not an empty new file", async ($, on) => {
+    const w = newWorld()
+    w.statusOut[FEAT] = w.statusOut[FEAT_LISTED] = '?? new.ts\0'
+    w.diffStops = true
+    world(on, w)
+    await openPane($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    await ui.press({ key: 'f:??:new.ts' })
+    await ui.press({ key: 'mode:diff' })
+    expect(await ui.find({ type: 'Text', text: 'no diff: git stopped before printing the change' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'a new empty file' })).toBeUndefined()
+    await ui.unmount()
+  })
+
+  test("another repository at the worktree's path takes an open file back to the list", async ($, on) => {
+    const w = newWorld()
+    const clock = world(on, w)
+    await openPane($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    await ui.press({ key: 'f:M:a.ts' })
+    expect(await ui.find({ type: 'Code' })).toBeDefined()
+    // the same worktree path and rows, the same file listed, but another repository's git dir
+    w.otherCommon = true
+    await $.turn.complete(TURN)
+    await settle(clock)
+    expect(await ui.find({ type: 'Code' })).toBeUndefined()
+    expect(await ui.find({ key: 'refresh' })).toBeDefined()
+    // closed, not just hidden: the first repository back does not bring it back
+    w.otherCommon = false
+    await $.turn.complete(TURN)
+    await settle(clock)
+    expect(await ui.find({ type: 'Code' })).toBeUndefined()
     await ui.unmount()
   })
 
