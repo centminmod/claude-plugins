@@ -15,8 +15,10 @@ export type WorktreeRow = {
   prunable: boolean
   /** a linked worktree whose folder or `.git` file is gone: git is not run there */
   isMissing: boolean
-  /** changed paths from `git status --porcelain --untracked-files=all`; null when not read */
+  /** changed paths from `git status --porcelain -z --untracked-files=all --ignore-submodules=none`; null when not read */
   dirty: number | null
+  /** what `git status` warned about (a folder it could not open) while still exiting 0; null when nothing */
+  warning: string | null
   /** HEAD's committer time */
   commitMs: number | null
   /** latest of HEAD's commit, the worktree's git index and its newest Claude transcript */
@@ -24,6 +26,9 @@ export type WorktreeRow = {
   /** HEAD's subject */
   subject: string
 }
+
+/** A changed file: git's status code (two letters for a working-tree file, one for a commit's), its path, a rename's or copy's source. */
+export type ChangedFile = { code: string; path: string; oldPath: string | null }
 
 /** The session's own worktree against the main worktree's branch. */
 export type HereInfo = {
@@ -34,8 +39,8 @@ export type HereInfo = {
   behind: number | null
   /** base..HEAD, newest first, at most 20; null when the read failed */
   commits: CommitRow[] | null
-  /** `git status --porcelain` lines, at most 12; null when the read failed */
-  changes: string[] | null
+  /** `git status --porcelain -z` entries, at most 200 kept (the pane draws 12 until asked, then as many as its drawing budget holds); null when the read failed */
+  changes: ChangedFile[] | null
   changeCount: number | null
 }
 
@@ -56,7 +61,39 @@ export type Snapshot = {
 
 export type SortKey = 'used' | 'commit' | 'name'
 
-export type CommitDetail = { sha: string; lines: string[] }
+export type CommitDetail = {
+  sha: string
+  /** `--name-status -z` entries, at most 200 kept (the pane draws 15 until asked, then as many as its drawing budget holds); null when not read */
+  files: ChangedFile[] | null
+  /** why there are no files to show: not read, or none changed */
+  note: string | null
+  /** files git listed, which can be more than `files` */
+  fileCount: number
+  /** the list is opened (drawn past its first 15, as far as the drawing budget holds) */
+  isAll: boolean
+}
+
+/** One file opened from the pane: a working-tree change, or one file of a commit. */
+export type FileView = {
+  /** the worktree the path is relative to */
+  root: string
+  path: string
+  /** a rename's or copy's source */
+  oldPath: string | null
+  /** git's status code: two letters for a working-tree file (`??`, ` M`), one for a commit's */
+  code: string
+  /** the commit, or null for the working tree */
+  sha: string | null
+  mode: 'diff' | 'file'
+  /** what is drawn, already cut to fit; null while reading or when only a note shows */
+  source: string | null
+  format: 'diff' | 'source'
+  /** why nothing is drawn, or what was left out */
+  note: string | null
+  /** what a diff was taken against, as the header says it ("against HEAD", "all new", …); null for text */
+  against: string | null
+  isReading: boolean
+}
 
 declare module 'claude-code' {
   interface PluginState {
@@ -66,6 +103,10 @@ declare module 'claude-code' {
       /** path of the worktree whose detail is shown */
       selected: string | null
       commitDetail: Shaped<CommitDetail | null>
+      /** the file opened in place of the list; null shows the list */
+      fileView: Shaped<FileView | null>
+      /** the worktree whose uncommitted list is opened in full (not its first 12 lines); null for none */
+      allChangesFor: string | null
       isReading: boolean
       /** openOnStart already acted in this session (a reload must not reopen a closed pane) */
       isStartHandled: boolean
