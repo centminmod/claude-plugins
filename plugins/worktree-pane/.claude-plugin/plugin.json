@@ -1,10 +1,24 @@
 {
   "name": "worktree-pane",
-  "version": "0.2.1",
-  "description": "A pane listing every git worktree of the session's repository with its full name, branch, uncommitted count and age (last used, last commit), sortable by either; plus the session's own worktree against the main worktree's branch: ahead/behind, commits since, uncommitted files. /worktrees opens it. Read-only git, zero network.",
-  "author": { "name": "George Liu" },
+  "version": "0.3.0",
+  "description": "A pane listing every git worktree of the session's repository with its full name, branch, uncommitted count and age (last used, last commit), sortable; plus the session's own worktree against the main worktree's branch: ahead/behind, commits since, uncommitted files; click a listed file for its diff or text. /worktrees opens it. Read-only git commands (a repository's own clean filters aside); no network calls of its own. Requires Claude Code v2.1.330+.",
+  "author": {
+    "name": "George Liu",
+    "url": "https://github.com/centminmod"
+  },
+  "homepage": "https://github.com/centminmod/claude-plugins/tree/master/plugins/worktree-pane",
+  "repository": "https://github.com/centminmod/claude-plugins",
   "license": "MIT",
+  "keywords": [
+    "mod",
+    "git",
+    "worktree",
+    "diff",
+    "pane"
+  ],
   "types": "./types/index.d.ts",
+  "network": { "hosts": [] },
+  "engines": { "claude-code": ">=2.1.330" },
   "userConfig": {
     "openOnStart": {
       "type": "boolean",

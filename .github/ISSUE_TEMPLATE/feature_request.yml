@@ -25,6 +25,7 @@ body:
       options:
         - session-metrics
         - desktop-statusline
+        - worktree-pane
     validations:
       required: true
 
