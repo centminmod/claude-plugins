@@ -9,6 +9,9 @@ pane shows them all beside the conversation, with full names, branches and
 ages, sortable, plus where the session's own worktree stands.
 
 - `/worktrees` (or `/worktrees refresh`) opens the pane and reads every worktree.
+  When the pane is already open behind another pane's tab, it asks for it to be
+  brought to the front. The app does that only when the message box is empty,
+  and the pane then has the keyboard: Escape gives it back.
 - `/worktrees close` (or `stop`) closes it, as does its Close button (drawn as
   the surface's own close control where it has one).
 

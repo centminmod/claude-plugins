@@ -579,8 +579,13 @@ async function afterChange($: EngineInterface): Promise<void> {
   if (await isWatched($)) await gateOf($).request('light')
 }
 
-async function openPane($: EngineInterface) {
-  return $.ui.open({ id: PANE, title: TITLE, columns: 64 }).catch((err: unknown) => {
+/**
+ * Opens the pane, or retitles it in place when it is open. `isRaised` asks the surface to bring
+ * it to the front as well, which it does only over an empty composer, and the pane then holds
+ * the keyboard until Escape gives it back.
+ */
+async function openPane($: EngineInterface, isRaised = false) {
+  return $.ui.open({ id: PANE, title: TITLE, columns: 64, ...(isRaised ? { focus: true as const } : {}) }).catch((err: unknown) => {
     $.ui.log(`worktree-pane: pane not opened: ${String(err)}`, { to: 'debug' })
     return null
   })
@@ -902,6 +907,9 @@ export const register: Register = (on, options) => {
     await closeFile($).catch(() => undefined)
     const opened = await openPane($)
     if (!opened) return { text: 'worktrees: the pane could not be opened (see the debug log).' }
+    // open behind another pane's tab (another plugin's, or a mod's): ask for it to the front
+    const own = opened.isPlaced ? (await $.ui.panes().catch(() => [])).find(pane => pane.id === PANE) : undefined
+    if (own && !own.isShown) await openPane($, true)
     const unplaced = opened.isPlaced ? '' : ' It shows once a surface places it.'
     const snap = await gateOf($).request('full')
     if (!snap) return { text: `Worktrees pane opened; a read was already running and the pane updates when it ends.${unplaced}` }

@@ -210,6 +210,10 @@ type World = {
   diffStops: boolean
   /** the repository's common git dir is another one, all else as it was */
   otherCommon: boolean
+  /** the pane is open but another pane's tab is in front of it */
+  isBehind: boolean
+  /** opens that asked the surface to raise the pane */
+  focusOpens: number
   failStatus: Set<string>
   /** `git status` output by cwd */
   statusOut: Record<string, string>
@@ -244,6 +248,8 @@ const newWorld = (cwd = FEAT): World => ({
   keepOpen: false,
   diffStops: false,
   otherCommon: false,
+  isBehind: false,
+  focusOpens: 0,
   failStatus: new Set(),
   statusOut: { ...STATUS_OUT },
   commitFiles: ['M\ta.ts', 'A\tb.ts', 'D\tgone.ts'],
@@ -412,8 +418,13 @@ function world(on: On, w: World): MockClock {
     } as never
   })
   on('command.register', () => ({ value: { command: 'worktrees' } }) as never)
-  on('ui.open', () => {
+  on('ui.open', (_$, e) => {
     w.isOpen = true
+    // a focus open raises the pane over the tab in front of it
+    if (e.focus) {
+      w.focusOpens += 1
+      w.isBehind = false
+    }
     return { value: { isPlaced: true } } as never
   })
   on('ui.close', () => {
@@ -424,7 +435,7 @@ function world(on: On, w: World): MockClock {
   on('ui.panes', () => {
     if (w.panesFail) throw new Error('panes unavailable')
     return {
-      value: w.isOpen ? [{ id: 'worktrees', title: 'Worktrees', isShown: true, isFocused: false, isPlaced: true }] : [],
+      value: w.isOpen ? [{ id: 'worktrees', title: 'Worktrees', isShown: !w.isBehind, isFocused: false, isPlaced: true }] : [],
     } as never
   })
   on('ui.copy', (_$, e) => {
@@ -1265,6 +1276,19 @@ describe('the pane', () => {
     await ui.press({ key: 'c:1234567' })
     expect(w.runs.find(r => r.args.includes('--name-status'))?.ceiling).toBe('/repo/app/.claude/worktrees')
     await ui.unmount()
+  })
+
+  test("/worktrees brings the pane to the front when another pane's tab hides it, and asks for nothing when it is shown", async ($, on) => {
+    const w = newWorld()
+    world(on, w)
+    await openPane($)
+    expect(w.focusOpens).toBe(0)
+    w.isBehind = true
+    await openPane($)
+    expect(w.focusOpens).toBe(1)
+    expect(w.isBehind).toBe(false)
+    await openPane($)
+    expect(w.focusOpens).toBe(1)
   })
 
   test('/worktrees close says when the pane closed, and when a hook kept it open', async ($, on) => {
