@@ -1,6 +1,6 @@
 {
   "name": "worktree-pane",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A pane listing every git worktree of the session's repository with its full name, branch, uncommitted count and age (last used, last commit), sortable; plus the session's own worktree against the main worktree's branch: ahead/behind, commits since, uncommitted files; click a listed file for its diff or text. /worktrees opens it. Read-only git commands (a repository's own clean filters aside); no network calls of its own. Requires Claude Code v2.1.330+.",
   "author": {
     "name": "George Liu",
