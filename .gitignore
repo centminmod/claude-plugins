@@ -8,3 +8,6 @@ __pycache__/
 # Written by Claude Code each time it loads a mod; version-specific and regenerated.
 plugins/*/.claude-plugin/types/
 plugins/*/tsconfig.json
+
+# Local scratch: consult-panel reports, ledgers and debug logs.
+/tmp/
